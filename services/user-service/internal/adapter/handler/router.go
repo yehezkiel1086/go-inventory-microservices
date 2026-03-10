@@ -25,9 +25,9 @@ func NewRouter(
 	// public routes
 	pb.POST("/register", userHandler.RegisterUser)
 	pb.POST("/login", authHandler.Login)
+	pb.GET("/confirm-email", userHandler.ConfirmEmail)
 
-	// authenticated user routes
-	_ = us // placeholder until user-specific routes are added
+	_ = us // placeholder until user-scoped routes are added
 
 	// admin routes
 	ad.GET("/users", userHandler.GetUsers)

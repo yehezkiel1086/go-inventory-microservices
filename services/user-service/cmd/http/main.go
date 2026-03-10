@@ -23,51 +23,43 @@ func handleError(err error, msg string) {
 }
 
 func main() {
-	// load .env configs
 	conf, err := config.New()
 	handleError(err, "failed to load .env configs")
 	slog.Info(".env configs loaded successfully", "app", conf.App.Name, "env", conf.App.Env)
 
 	ctx := context.Background()
 
-	// init postgres db
 	db, err := postgres.New(ctx, conf.DB)
 	handleError(err, "unable to connect to postgres db")
 	slog.Info("postgres db connection established successfully", "db", conf.DB.Name)
 
-	// migrate dbs
 	err = db.Migrate(&domain.User{})
 	handleError(err, "failed to migrate dbs")
 	slog.Info("db migrations successful")
 
-	// init rabbitmq
 	mq, err := rabbitmq.New(conf.Rabbitmq)
 	handleError(err, "failed to establish connection with rabbitmq")
 	slog.Info("rabbitmq connected successfully")
 	defer mq.CloseChan()
 	defer mq.CloseConn()
 
-	// dependency injections
 	notifRepo, err := rabbitmqRepository.NewNotificationRepository(mq)
 	handleError(err, "failed to declare notification queue")
 	slog.Info("notification queue declared successfully")
 
+	confirmRepo, err := rabbitmqRepository.NewConfirmationRepository(mq)
+	handleError(err, "failed to declare confirmation queue")
+	slog.Info("confirmation queue declared successfully")
+
 	userRepo := repository.NewUserRepository(db)
-	userSvc := service.NewUserService(userRepo, notifRepo)
+	userSvc := service.NewUserService(conf.JWT, conf.HTTP, userRepo, notifRepo, confirmRepo)
 	userHandler := handler.NewUserHandler(userSvc)
 
 	authSvc := service.NewAuthService(conf.JWT, userRepo)
 	authHandler := handler.NewAuthHandler(conf.JWT, authSvc)
 
-	// init router
-	r := handler.NewRouter(
-		conf.HTTP,
-		conf.JWT,
-		userHandler,
-		authHandler,
-	)
+	r := handler.NewRouter(conf.HTTP, conf.JWT, userHandler, authHandler)
 
-	// serve api
 	err = r.Serve(conf.HTTP)
 	handleError(err, "failed to serve user service")
 }

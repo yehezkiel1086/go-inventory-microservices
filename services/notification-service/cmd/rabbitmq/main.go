@@ -29,19 +29,29 @@ func main() {
 	defer mq.CloseChan()
 	defer mq.CloseConn()
 
-	q, err := mq.DeclareQueue("notification_queue")
+	notifQueue, err := mq.DeclareQueue("notification_queue")
 	handleError(err, "failed to declare notification queue")
-	slog.Info("notification queue declared successfully")
 
-	msgs, err := mq.Consume(q)
-	handleError(err, "failed to register consumer")
-	slog.Info("consumer registered, waiting for messages")
+	confirmQueue, err := mq.DeclareQueue("confirmation_queue")
+	handleError(err, "failed to declare confirmation queue")
 
-	// wire dependencies
+	slog.Info("queues declared", "queues", []string{"notification_queue", "confirmation_queue"})
+
+	notifMsgs, err := mq.Consume(notifQueue)
+	handleError(err, "failed to consume notification queue")
+
+	confirmMsgs, err := mq.Consume(confirmQueue)
+	handleError(err, "failed to consume confirmation queue")
+
 	smtpClient := smtpAdapter.New(conf.SMTP)
 	notifSvc := service.NewNotificationService(smtpClient)
 	notifHandler := handler.NewNotificationHandler(notifSvc)
 
-	// block — Listen exits when the channel is closed
-	notifHandler.Listen(msgs)
+	slog.Info("waiting for messages on both queues")
+
+	// consume notification_queue in background
+	go notifHandler.ListenNotifications(notifMsgs)
+
+	// block on confirmation_queue in main goroutine
+	notifHandler.ListenConfirmations(confirmMsgs)
 }

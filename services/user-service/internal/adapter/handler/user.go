@@ -36,9 +36,24 @@ func (uh *UserHandler) RegisterUser(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusCreated, gin.H{
-		"message": "user registered successfully",
+		"message": "user registered successfully — check your email to confirm your account",
 		"user":    res,
 	})
+}
+
+func (uh *UserHandler) ConfirmEmail(c *gin.Context) {
+	token := c.Query("token")
+	if token == "" {
+		c.JSON(http.StatusBadRequest, gin.H{"error": "token is required"})
+		return
+	}
+
+	if err := uh.svc.ConfirmEmail(c.Request.Context(), token); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{"message": "email confirmed successfully"})
 }
 
 func (uh *UserHandler) GetUsers(c *gin.Context) {
@@ -47,6 +62,5 @@ func (uh *UserHandler) GetUsers(c *gin.Context) {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
-
 	c.JSON(http.StatusOK, users)
 }

@@ -21,10 +21,11 @@ func (ur *UserRepository) CreateUser(ctx context.Context, user *domain.User) (*d
 		return nil, err
 	}
 	return &domain.UserResponse{
-		ID:    user.ID,
-		Name:  user.Name,
-		Email: user.Email,
-		Role:  user.Role,
+		ID:          user.ID,
+		Name:        user.Name,
+		Email:       user.Email,
+		Role:        user.Role,
+		IsConfirmed: user.IsConfirmed,
 	}, nil
 }
 
@@ -39,7 +40,6 @@ func (ur *UserRepository) GetUserByEmail(ctx context.Context, email string) (*do
 
 func (ur *UserRepository) GetUsers(ctx context.Context) ([]domain.UserResponse, error) {
 	db := ur.db.GetDB()
-
 	var users []domain.User
 	if err := db.WithContext(ctx).Find(&users).Error; err != nil {
 		return nil, err
@@ -48,11 +48,21 @@ func (ur *UserRepository) GetUsers(ctx context.Context) ([]domain.UserResponse, 
 	responses := make([]domain.UserResponse, len(users))
 	for i, u := range users {
 		responses[i] = domain.UserResponse{
-			ID:    u.ID,
-			Email: u.Email,
-			Name:  u.Name,
-			Role:  u.Role,
+			ID:          u.ID,
+			Email:       u.Email,
+			Name:        u.Name,
+			Role:        u.Role,
+			IsConfirmed: u.IsConfirmed,
 		}
 	}
 	return responses, nil
+}
+
+func (ur *UserRepository) ConfirmEmail(ctx context.Context, userID uint) error {
+	db := ur.db.GetDB()
+	return db.WithContext(ctx).
+		Model(&domain.User{}).
+		Where("id = ?", userID).
+		Update("is_confirmed", true).
+		Error
 }

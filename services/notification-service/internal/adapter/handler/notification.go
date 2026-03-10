@@ -18,23 +18,43 @@ func NewNotificationHandler(svc port.NotificationService) *NotificationHandler {
 	return &NotificationHandler{svc: svc}
 }
 
-// Listen blocks and processes messages from the queue until the channel is closed.
-func (nh *NotificationHandler) Listen(msgs <-chan amqp.Delivery) {
+func (nh *NotificationHandler) ListenNotifications(msgs <-chan amqp.Delivery) {
 	for d := range msgs {
 		var msg domain.NotificationMessage
 		if err := json.Unmarshal(d.Body, &msg); err != nil {
-			slog.Error("failed to unmarshal notification message", "error", err, "body", string(d.Body))
-			d.Nack(false, false) // dead-letter, don't requeue malformed messages
+			slog.Error("failed to unmarshal notification message", "error", err)
+			d.Nack(false, false)
 			continue
 		}
 
-		if err := nh.svc.SendEmail(context.Background(), msg.Email, msg.Message); err != nil {
-			slog.Error("failed to send email", "email", msg.Email, "error", err)
-			d.Nack(false, true) // requeue on transient failure
+		if err := nh.svc.SendEmail(context.Background(), msg.Email, "Welcome!", msg.Message); err != nil {
+			slog.Error("failed to send notification email", "email", msg.Email, "error", err)
+			d.Nack(false, true)
 			continue
 		}
 
-		slog.Info("email notification sent", "email", msg.Email)
+		slog.Info("notification email sent", "email", msg.Email)
+		d.Ack(false)
+	}
+}
+
+func (nh *NotificationHandler) ListenConfirmations(msgs <-chan amqp.Delivery) {
+	for d := range msgs {
+		var msg domain.ConfirmationMessage
+		if err := json.Unmarshal(d.Body, &msg); err != nil {
+			slog.Error("failed to unmarshal confirmation message", "error", err)
+			d.Nack(false, false)
+			continue
+		}
+
+		body := "Please confirm your email by clicking the link below:\n\n" + msg.ConfirmationLink
+		if err := nh.svc.SendEmail(context.Background(), msg.Email, "Confirm your email", body); err != nil {
+			slog.Error("failed to send confirmation email", "email", msg.Email, "error", err)
+			d.Nack(false, true)
+			continue
+		}
+
+		slog.Info("confirmation email sent", "email", msg.Email)
 		d.Ack(false)
 	}
 }

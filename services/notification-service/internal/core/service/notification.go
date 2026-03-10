@@ -14,6 +14,6 @@ func NewNotificationService(smtp *smtp.SMTPClient) *NotificationService {
 	return &NotificationService{smtp: smtp}
 }
 
-func (ns *NotificationService) SendEmail(_ context.Context, to, message string) error {
-	return ns.smtp.SendEmail(to, "Welcome!", message)
+func (ns *NotificationService) SendEmail(_ context.Context, to, subject, body string) error {
+	return ns.smtp.SendEmail(to, subject, body)
 }
