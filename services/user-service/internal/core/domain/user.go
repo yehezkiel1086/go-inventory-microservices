@@ -11,7 +11,6 @@ const (
 
 type User struct {
 	gorm.Model
-
 	Email    string `json:"email" gorm:"size:255;not null;unique"`
 	Password string `json:"password" gorm:"size:255;not null"`
 	Name     string `json:"name" gorm:"size:255;not null"`
@@ -25,8 +24,7 @@ type UserRequest struct {
 }
 
 type UserResponse struct {
-	gorm.Model
-
+	ID    uint   `json:"id"`
 	Email string `json:"email"`
 	Name  string `json:"name"`
 	Role  Role   `json:"role"`

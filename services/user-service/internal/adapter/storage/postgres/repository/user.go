@@ -12,18 +12,16 @@ type UserRepository struct {
 }
 
 func NewUserRepository(db *postgres.DB) *UserRepository {
-	return &UserRepository{
-		db,
-	}
+	return &UserRepository{db}
 }
 
 func (ur *UserRepository) CreateUser(ctx context.Context, user *domain.User) (*domain.UserResponse, error) {
 	db := ur.db.GetDB()
-	if err := db.Create(user).Error; err != nil {
+	if err := db.WithContext(ctx).Create(user).Error; err != nil {
 		return nil, err
 	}
-
 	return &domain.UserResponse{
+		ID:    user.ID,
 		Name:  user.Name,
 		Email: user.Email,
 		Role:  user.Role,
@@ -32,22 +30,29 @@ func (ur *UserRepository) CreateUser(ctx context.Context, user *domain.User) (*d
 
 func (ur *UserRepository) GetUserByEmail(ctx context.Context, email string) (*domain.User, error) {
 	db := ur.db.GetDB()
-
-	var user *domain.User
-	if err := db.Where("email = ?", email).First(&user).Error; err != nil {
+	var user domain.User
+	if err := db.WithContext(ctx).Where("email = ?", email).First(&user).Error; err != nil {
 		return nil, err
 	}
-
-	return user, nil
+	return &user, nil
 }
 
 func (ur *UserRepository) GetUsers(ctx context.Context) ([]domain.UserResponse, error) {
 	db := ur.db.GetDB()
 
-	var users []domain.UserResponse
-	if err := db.Model(&domain.User{}).Find(&users).Error; err != nil {
+	var users []domain.User
+	if err := db.WithContext(ctx).Find(&users).Error; err != nil {
 		return nil, err
 	}
 
-	return users, nil
+	responses := make([]domain.UserResponse, len(users))
+	for i, u := range users {
+		responses[i] = domain.UserResponse{
+			ID:    u.ID,
+			Email: u.Email,
+			Name:  u.Name,
+			Role:  u.Role,
+		}
+	}
+	return responses, nil
 }

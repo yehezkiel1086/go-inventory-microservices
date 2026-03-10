@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"log"
 	"log/slog"
 	"os"
 
@@ -16,7 +15,7 @@ import (
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/core/service"
 )
 
-func failOnError(err error, msg string) {
+func handleError(err error, msg string) {
 	if err != nil {
 		slog.Error(msg, "error", err)
 		os.Exit(1)
@@ -26,33 +25,32 @@ func failOnError(err error, msg string) {
 func main() {
 	// load .env configs
 	conf, err := config.New()
-	failOnError(err, "failed to load .env configs")
+	handleError(err, "failed to load .env configs")
 	slog.Info(".env configs loaded successfully", "app", conf.App.Name, "env", conf.App.Env)
 
-	// init context
 	ctx := context.Background()
 
-	// init db connection
+	// init postgres db
 	db, err := postgres.New(ctx, conf.DB)
-	failOnError(err, "unable to connect to postgres db")
-	slog.Info("postgres db connection established successfully", "db", conf.DB.Host+":"+conf.DB.Port)
+	handleError(err, "unable to connect to postgres db")
+	slog.Info("postgres db connection established successfully", "db", conf.DB.Name)
 
 	// migrate dbs
 	err = db.Migrate(&domain.User{})
-	failOnError(err, "failed to migrate dbs")
+	handleError(err, "failed to migrate dbs")
 	slog.Info("db migrations successful")
 
 	// init rabbitmq
 	mq, err := rabbitmq.New(conf.Rabbitmq)
-	failOnError(err, "failed to establish connection with rabbitmq")
-	slog.Info("rabbitmq connected successfully", "rabbitmq", conf.Rabbitmq.Host+":"+conf.Rabbitmq.Port)
-
-	defer mq.CloseConn()
+	handleError(err, "failed to establish connection with rabbitmq")
+	slog.Info("rabbitmq connected successfully")
 	defer mq.CloseChan()
+	defer mq.CloseConn()
 
 	// dependency injections
 	notifRepo, err := rabbitmqRepository.NewNotificationRepository(mq)
-	failOnError(err, "failed to declare notification queue")
+	handleError(err, "failed to declare notification queue")
+	slog.Info("notification queue declared successfully")
 
 	userRepo := repository.NewUserRepository(db)
 	userSvc := service.NewUserService(userRepo, notifRepo)
@@ -64,12 +62,12 @@ func main() {
 	// init router
 	r := handler.NewRouter(
 		conf.HTTP,
+		conf.JWT,
 		userHandler,
 		authHandler,
 	)
 
-	// start server
-	if err := r.Serve(conf.HTTP); err != nil {
-		log.Fatal(err)
-	}
+	// serve api
+	err = r.Serve(conf.HTTP)
+	handleError(err, "failed to serve user service")
 }

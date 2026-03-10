@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"log/slog"
 
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/core/domain"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/core/port"
@@ -9,39 +10,34 @@ import (
 )
 
 type UserService struct {
-	repo      port.UserRepository
+	userRepo  port.UserRepository
 	notifRepo port.NotificationRepository
 }
 
-func NewUserService(repo port.UserRepository, notifRepo port.NotificationRepository) *UserService {
-	return &UserService{
-		repo,
-		notifRepo,
-	}
+func NewUserService(userRepo port.UserRepository, notifRepo port.NotificationRepository) *UserService {
+	return &UserService{userRepo: userRepo, notifRepo: notifRepo}
 }
 
 func (us *UserService) RegisterUser(ctx context.Context, user *domain.User) (*domain.UserResponse, error) {
-	// hash password
 	hashedPwd, err := util.HashPassword(user.Password)
 	if err != nil {
 		return nil, err
 	}
-
 	user.Password = hashedPwd
 
-	res, err := us.repo.CreateUser(ctx, user)
+	res, err := us.userRepo.CreateUser(ctx, user)
 	if err != nil {
 		return nil, err
 	}
 
-	// send email notification
-	if err := us.notifRepo.SendEmailNotification(ctx, res.Email); err != nil {
-		return nil, err
+	// publish notification — log on failure, don't fail the registration
+	if err := us.notifRepo.SendEmailNotification(ctx, user.Email); err != nil {
+		slog.Warn("failed to send registration notification", "email", user.Email, "error", err)
 	}
 
 	return res, nil
 }
 
 func (us *UserService) GetUsers(ctx context.Context) ([]domain.UserResponse, error) {
-	return us.repo.GetUsers(ctx)
+	return us.userRepo.GetUsers(ctx)
 }

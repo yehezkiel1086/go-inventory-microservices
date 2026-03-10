@@ -1,7 +1,6 @@
 package handler
 
 import (
-	"errors"
 	"net/http"
 	"strconv"
 
@@ -16,10 +15,7 @@ type AuthHandler struct {
 }
 
 func NewAuthHandler(conf *config.JWT, svc port.AuthService) *AuthHandler {
-	return &AuthHandler{
-		conf,
-		svc,
-	}
+	return &AuthHandler{conf, svc}
 }
 
 type LoginUserReq struct {
@@ -30,29 +26,25 @@ type LoginUserReq struct {
 func (ah *AuthHandler) Login(c *gin.Context) {
 	var req LoginUserReq
 	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": errors.New("email and password are required")})
+		// Bug fix: errors.New() doesn't marshal to JSON string — use a plain string
+		c.JSON(http.StatusBadRequest, gin.H{"error": "email and password are required"})
 		return
 	}
 
-	token, err := ah.svc.Login(c, req.Email, req.Password)
+	token, err := ah.svc.Login(c.Request.Context(), req.Email, req.Password)
 	if err != nil {
 		c.JSON(http.StatusUnauthorized, gin.H{"error": err.Error()})
 		return
 	}
 
-	// convert duration to int
 	duration, err := strconv.Atoi(ah.conf.Duration)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": err.Error(),
-		})
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "invalid token duration config"})
 		return
 	}
 
-	// set jwt token in cookie
+	// Duration is in minutes; SetCookie expects seconds
 	c.SetCookie("jwt_token", token, duration*60, "/", "", false, true)
 
-	c.JSON(http.StatusOK, gin.H{
-		"token": token,
-	})
+	c.JSON(http.StatusOK, gin.H{"token": token})
 }

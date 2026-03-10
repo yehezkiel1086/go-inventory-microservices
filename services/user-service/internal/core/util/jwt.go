@@ -12,13 +12,11 @@ import (
 func GenerateJWTToken(conf *config.JWT, user *domain.User) (string, error) {
 	mySigningKey := []byte(conf.Secret)
 
-	// convert duration to int
 	duration, err := strconv.Atoi(conf.Duration)
 	if err != nil {
 		return "", err
 	}
 
-	// Create claims with multiple fields populated
 	claims := domain.JWTClaims{
 		ID:    user.ID,
 		Email: user.Email,
