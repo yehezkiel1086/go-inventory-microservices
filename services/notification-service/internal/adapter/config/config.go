@@ -13,6 +13,7 @@ type (
 		GRPC     *GRPC
 		Rabbitmq *Rabbitmq
 		DB       *DB
+		SMTP     *SMTP
 	}
 
 	App struct {
@@ -27,6 +28,13 @@ type (
 	}
 
 	Rabbitmq struct {
+		Host     string
+		Port     string
+		User     string
+		Password string
+	}
+
+	SMTP struct {
 		Host     string
 		Port     string
 		User     string
@@ -77,10 +85,18 @@ func New() (*Container, error) {
 		Name:     os.Getenv("DB_NAME"),
 	}
 
+	SMTP := &SMTP{
+		Host:     os.Getenv("SMTP_HOST"),
+		Port:     os.Getenv("SMTP_PORT"),
+		User:     os.Getenv("SMTP_USER"),
+		Password: os.Getenv("SMTP_PASSWORD"),
+	}
+
 	return &Container{
 		App:      App,
 		GRPC:     GRPC,
 		Rabbitmq: Rabbitmq,
 		DB:       DB,
+		SMTP:     SMTP,
 	}, nil
 }

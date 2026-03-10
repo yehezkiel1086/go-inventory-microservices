@@ -22,45 +22,41 @@ func New(conf *config.Rabbitmq) (*Rabbitmq, error) {
 
 	ch, err := conn.Channel()
 	if err != nil {
+		conn.Close() // avoid leak
 		return nil, err
 	}
 
-	return &Rabbitmq{
-		conn: conn,
-		ch:   ch,
-	}, nil
+	return &Rabbitmq{conn: conn, ch: ch}, nil
 }
 
 func (r *Rabbitmq) DeclareQueue(name string) (*amqp.Queue, error) {
 	q, err := r.ch.QueueDeclare(
-		name,  // name
-		false, // durable
+		name,
+		true,  // durable: must match producer declaration
 		false, // delete when unused
 		false, // exclusive
 		false, // no-wait
-		nil,   // arguments
+		nil,
 	)
 	if err != nil {
 		return nil, err
 	}
-
 	return &q, nil
 }
 
 func (r *Rabbitmq) Consume(q *amqp.Queue) (<-chan amqp.Delivery, error) {
 	msgs, err := r.ch.Consume(
-		q.Name, // queue
-		"",     // consumer
-		true,   // auto-ack
-		false,  // exclusive
-		false,  // no-local
-		false,  // no-wait
-		nil,    // args
+		q.Name,
+		"",    // consumer tag — auto-generated
+		false, // auto-ack: false — we manually ack AFTER email is sent
+		false, // exclusive
+		false, // no-local
+		false, // no-wait
+		nil,
 	)
 	if err != nil {
 		return nil, err
 	}
-
 	return msgs, nil
 }
 

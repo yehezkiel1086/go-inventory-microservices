@@ -1,51 +1,47 @@
 package main
 
 import (
-	"fmt"
-	"log"
+	"log/slog"
+	"os"
 
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/notification-service/internal/adapter/config"
+	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/notification-service/internal/adapter/handler"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/notification-service/internal/adapter/storage/rabbitmq"
+	smtpAdapter "github.com/yehezkiel1086/go-grpc-inventory-microservices/services/notification-service/internal/adapter/storage/smtp"
+	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/notification-service/internal/core/service"
 )
 
-func failOnError(err error, msg string) {
+func handleError(err error, msg string) {
 	if err != nil {
-		log.Panicf("%s: %s", msg, err)
+		slog.Error(msg, "error", err)
+		os.Exit(1)
 	}
 }
 
 func main() {
-	// load .env configs
 	conf, err := config.New()
-	failOnError(err, "failed to load .env configs")
-	fmt.Println(".env configs loaded successfully")
+	handleError(err, "failed to load .env configs")
+	slog.Info(".env configs loaded", "service", "notification-service")
 
-	// init rabbitmq
 	mq, err := rabbitmq.New(conf.Rabbitmq)
-	failOnError(err, "failed to init rabbitmq")
-	fmt.Println("rabbitmq initialized successfully")
-
-	defer mq.CloseConn()
+	handleError(err, "failed to connect to rabbitmq")
+	slog.Info("rabbitmq connected successfully")
 	defer mq.CloseChan()
+	defer mq.CloseConn()
 
-	// declare queues
 	q, err := mq.DeclareQueue("notification_queue")
-	failOnError(err, "failed to declare queue")
-	fmt.Println("queue declared successfully")
+	handleError(err, "failed to declare notification queue")
+	slog.Info("notification queue declared successfully")
 
-	// consume messages
 	msgs, err := mq.Consume(q)
-	failOnError(err, "Failed to register a consumer")
-	fmt.Println("consumer registered successfully")
+	handleError(err, "failed to register consumer")
+	slog.Info("consumer registered, waiting for messages")
 
-	var forever chan struct{}
+	// wire dependencies
+	smtpClient := smtpAdapter.New(conf.SMTP)
+	notifSvc := service.NewNotificationService(smtpClient)
+	notifHandler := handler.NewNotificationHandler(notifSvc)
 
-	go func() {
-		for d := range msgs {
-			log.Printf("Received a message: %s", d.Body)
-		}
-	}()
-
-	log.Printf(" [*] Waiting for messages. To exit press CTRL+C")
-	<-forever
+	// block — Listen exits when the channel is closed
+	notifHandler.Listen(msgs)
 }
