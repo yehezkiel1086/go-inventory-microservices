@@ -9,10 +9,10 @@ import (
 
 type (
 	Container struct {
-		App  *App
-		GRPC *GRPC
+		App      *App
+		GRPC     *GRPC
 		Rabbitmq *Rabbitmq
-		DB   *DB
+		DB       *DB
 	}
 
 	App struct {
@@ -27,9 +27,9 @@ type (
 	}
 
 	Rabbitmq struct {
-		Host string
-		Port string
-		User string
+		Host     string
+		Port     string
+		User     string
 		Password string
 	}
 
@@ -63,9 +63,9 @@ func New() (*Container, error) {
 	}
 
 	Rabbitmq := &Rabbitmq{
-		Host: os.Getenv("RABBITMQ_HOST"),
-		Port: os.Getenv("RABBITMQ_PORT"),
-		User: os.Getenv("RABBITMQ_USER"),
+		Host:     os.Getenv("RABBITMQ_HOST"),
+		Port:     os.Getenv("RABBITMQ_PORT"),
+		User:     os.Getenv("RABBITMQ_USER"),
 		Password: os.Getenv("RABBITMQ_PASSWORD"),
 	}
 
@@ -78,9 +78,9 @@ func New() (*Container, error) {
 	}
 
 	return &Container{
-		App:  App,
-		GRPC: GRPC,
+		App:      App,
+		GRPC:     GRPC,
 		Rabbitmq: Rabbitmq,
-		DB:   DB,
+		DB:       DB,
 	}, nil
 }

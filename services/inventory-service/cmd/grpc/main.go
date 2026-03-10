@@ -23,7 +23,7 @@ func main() {
 
 	// init postgres db conn
 	ctx := context.Background()
-	
+
 	db, err := postgres.New(ctx, conf.DB)
 	if err != nil {
 		log.Fatal(err)

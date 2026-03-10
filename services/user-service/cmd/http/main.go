@@ -2,8 +2,9 @@ package main
 
 import (
 	"context"
-	"fmt"
 	"log"
+	"log/slog"
+	"os"
 
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/config"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/handler"
@@ -16,16 +17,17 @@ import (
 )
 
 func failOnError(err error, msg string) {
-  if err != nil {
-    log.Panicf("%s: %s", msg, err)
-  }
+	if err != nil {
+		slog.Error(msg, "error", err)
+		os.Exit(1)
+	}
 }
 
 func main() {
 	// load .env configs
 	conf, err := config.New()
 	failOnError(err, "failed to load .env configs")
-	fmt.Println(".env configs loaded successfully")
+	slog.Info(".env configs loaded successfully", "app", conf.App.Name, "env", conf.App.Env)
 
 	// init context
 	ctx := context.Background()
@@ -33,17 +35,17 @@ func main() {
 	// init db connection
 	db, err := postgres.New(ctx, conf.DB)
 	failOnError(err, "unable to connect to postgres db")
-	fmt.Println("DB connection established successfully")
+	slog.Info("postgres db connection established successfully", "db", conf.DB.Host+":"+conf.DB.Port)
 
 	// migrate dbs
 	err = db.Migrate(&domain.User{})
 	failOnError(err, "failed to migrate dbs")
-	fmt.Println("DB migrated successfully")
+	slog.Info("db migrations successful")
 
 	// init rabbitmq
 	mq, err := rabbitmq.New(conf.Rabbitmq)
 	failOnError(err, "failed to establish connection with rabbitmq")
-	fmt.Println("RabbitMQ connection established successfully")
+	slog.Info("rabbitmq connected successfully", "rabbitmq", conf.Rabbitmq.Host+":"+conf.Rabbitmq.Port)
 
 	defer mq.CloseConn()
 	defer mq.CloseChan()

@@ -11,9 +11,9 @@ import (
 )
 
 type OrderService struct {
-	repo port.OrderRepository
+	repo            port.OrderRepository
 	inventoryClient inventory.InventoryServiceClient
-	notifRepo port.NotificationRepository
+	notifRepo       port.NotificationRepository
 }
 
 func NewOrderService(repo port.OrderRepository, inventoryClient inventory.InventoryServiceClient, notifRepo port.NotificationRepository) *OrderService {
@@ -28,7 +28,7 @@ func (os *OrderService) CreateOrder(ctx context.Context, order *domain.Order) (*
 	// reduce stock
 	res, err := os.inventoryClient.ReduceStock(ctx, &inventory.ReduceStockReq{
 		ProductId: int64(order.ProductID),
-		Quantity: int32(order.Qty),
+		Quantity:  int32(order.Qty),
 	})
 	if err != nil {
 		return nil, err

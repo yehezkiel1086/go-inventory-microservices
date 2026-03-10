@@ -5,7 +5,7 @@
   - product
   - order
 - [x] user-service (HTTP)
-- [ ] notification-service (Rabbitmq)
+- [x] notification-service (Rabbitmq)
 
 ## Architecture
 

@@ -9,7 +9,7 @@ import (
 )
 
 type UserService struct {
-	repo port.UserRepository
+	repo      port.UserRepository
 	notifRepo port.NotificationRepository
 }
 

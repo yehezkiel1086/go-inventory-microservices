@@ -11,8 +11,8 @@ import (
 
 type ProductService struct {
 	inventoryClient inventory.InventoryServiceClient
-	repo port.ProductRepository
-	notifRepo port.NotificationRepository
+	repo            port.ProductRepository
+	notifRepo       port.NotificationRepository
 }
 
 func NewProductService(repo port.ProductRepository, inventoryClient inventory.InventoryServiceClient, notifRepo port.NotificationRepository) *ProductService {
@@ -36,7 +36,7 @@ func (ps *ProductService) CreateProduct(ctx context.Context, req *domain.CreateP
 	// init stock (grpc)
 	if _, err := ps.inventoryClient.InitStock(ctx, &inventory.InitStockReq{
 		ProductId: int64(prod.ID),
-		Quantity: int32(req.Qty),
+		Quantity:  int32(req.Qty),
 	}); err != nil {
 		return nil, err
 	}
@@ -66,10 +66,10 @@ func (ps *ProductService) GetProducts(ctx context.Context) ([]domain.ProductRes,
 		}
 
 		res = append(res, domain.ProductRes{
-			ID:    prod.ID,
-			Name:  prod.Name,
-			Price: prod.Price,
-			Qty:   int(stock.Quantity),
+			ID:        prod.ID,
+			Name:      prod.Name,
+			Price:     prod.Price,
+			Qty:       int(stock.Quantity),
 			CreatedAt: prod.CreatedAt,
 			UpdatedAt: prod.UpdatedAt,
 		})
@@ -94,10 +94,10 @@ func (ps *ProductService) GetProductByID(ctx context.Context, id uint) (*domain.
 	}
 
 	return &domain.ProductRes{
-		ID:    prod.ID,
-		Name:  prod.Name,
-		Price: prod.Price,
-		Qty:   int(stock.Quantity),
+		ID:        prod.ID,
+		Name:      prod.Name,
+		Price:     prod.Price,
+		Qty:       int(stock.Quantity),
 		CreatedAt: prod.CreatedAt,
 		UpdatedAt: prod.UpdatedAt,
 	}, nil
@@ -115,7 +115,7 @@ func (ps *ProductService) DeleteProduct(ctx context.Context, id uint) error {
 	}); err != nil {
 		return err
 	}
-	
+
 	// send notification (rabbitmq)
 	return ps.notifRepo.SendNotification(ctx, fmt.Sprintf("%v: product is deleted", id))
 }

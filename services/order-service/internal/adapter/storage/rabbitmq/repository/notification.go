@@ -9,7 +9,7 @@ import (
 
 type NotificationRepository struct {
 	mq *rabbitmq.Rabbitmq
-	q *amqp.Queue
+	q  *amqp.Queue
 }
 
 func NewNotificationRepository(mq *rabbitmq.Rabbitmq) (*NotificationRepository, error) {
@@ -20,7 +20,7 @@ func NewNotificationRepository(mq *rabbitmq.Rabbitmq) (*NotificationRepository, 
 
 	return &NotificationRepository{
 		mq: mq,
-		q: q,
+		q:  q,
 	}, nil
 }
 

@@ -9,7 +9,7 @@ import (
 
 type Rabbitmq struct {
 	conn *amqp.Connection
-	ch *amqp.Channel
+	ch   *amqp.Channel
 }
 
 func New(conf *config.Rabbitmq) (*Rabbitmq, error) {
@@ -27,18 +27,18 @@ func New(conf *config.Rabbitmq) (*Rabbitmq, error) {
 
 	return &Rabbitmq{
 		conn: conn,
-		ch: ch,
+		ch:   ch,
 	}, nil
 }
 
 func (r *Rabbitmq) DeclareQueue(name string) (*amqp.Queue, error) {
 	q, err := r.ch.QueueDeclare(
-		name, // name
-		false,   // durable
-		false,   // delete when unused
-		false,   // exclusive
-		false,   // no-wait
-		nil,     // arguments
+		name,  // name
+		false, // durable
+		false, // delete when unused
+		false, // exclusive
+		false, // no-wait
+		nil,   // arguments
 	)
 	if err != nil {
 		return nil, err
