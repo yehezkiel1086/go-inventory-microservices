@@ -15,6 +15,7 @@ func NewRouter(
 	jwtConf *config.JWT,
 	userHandler *UserHandler,
 	authHandler *AuthHandler,
+	productHandler *ProductHandler,
 ) *Router {
 	r := gin.New()
 
@@ -27,10 +28,15 @@ func NewRouter(
 	pb.POST("/login", authHandler.Login)
 	pb.GET("/confirm-email", userHandler.ConfirmEmail)
 
-	_ = us // placeholder until user-scoped routes are added
+	// authenticated user routes — read-only product access
+	us.GET("/products", productHandler.ListProducts)
+	us.GET("/products/:id", productHandler.GetProduct)
 
 	// admin routes
 	ad.GET("/users", userHandler.GetUsers)
+	ad.POST("/products", productHandler.CreateProduct)
+	ad.PUT("/products/:id", productHandler.UpdateProduct)
+	ad.DELETE("/products/:id", productHandler.DeleteProduct)
 
 	return &Router{r}
 }

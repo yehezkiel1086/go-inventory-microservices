@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/config"
+	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/grpc/client"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/handler"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/storage/postgres"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/user-service/internal/adapter/storage/postgres/repository"
@@ -29,16 +30,18 @@ func main() {
 
 	ctx := context.Background()
 
+	// postgres
 	db, err := postgres.New(ctx, conf.DB)
 	handleError(err, "unable to connect to postgres db")
-	slog.Info("postgres db connection established successfully", "db", conf.DB.Name)
+	slog.Info("postgres connected", "db", conf.DB.Name)
 
 	err = db.Migrate(&domain.User{})
-	handleError(err, "failed to migrate dbs")
+	handleError(err, "failed to migrate user schema")
 	slog.Info("db migrations successful")
 
+	// rabbitmq
 	mq, err := rabbitmq.New(conf.Rabbitmq)
-	handleError(err, "failed to establish connection with rabbitmq")
+	handleError(err, "failed to connect to rabbitmq")
 	slog.Info("rabbitmq connected successfully")
 	defer mq.CloseChan()
 	defer mq.CloseConn()
@@ -51,6 +54,13 @@ func main() {
 	handleError(err, "failed to declare confirmation queue")
 	slog.Info("confirmation queue declared successfully")
 
+	// grpc clients
+	productClient, err := client.NewProductClient(conf.ProductService)
+	handleError(err, "failed to connect to product-service")
+	slog.Info("product-service gRPC client connected", "host", conf.ProductService.Host, "port", conf.ProductService.Port)
+	defer productClient.Close()
+
+	// dependency injection
 	userRepo := repository.NewUserRepository(db)
 	userSvc := service.NewUserService(conf.JWT, conf.HTTP, userRepo, notifRepo, confirmRepo)
 	userHandler := handler.NewUserHandler(userSvc)
@@ -58,8 +68,11 @@ func main() {
 	authSvc := service.NewAuthService(conf.JWT, userRepo)
 	authHandler := handler.NewAuthHandler(conf.JWT, authSvc)
 
-	r := handler.NewRouter(conf.HTTP, conf.JWT, userHandler, authHandler)
+	productHandler := handler.NewProductHandler(productClient)
+
+	// router
+	r := handler.NewRouter(conf.HTTP, conf.JWT, userHandler, authHandler, productHandler)
 
 	err = r.Serve(conf.HTTP)
-	handleError(err, "failed to serve user service")
+	handleError(err, "failed to serve user-service")
 }

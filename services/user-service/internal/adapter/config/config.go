@@ -9,12 +9,13 @@ import (
 
 type (
 	Container struct {
-		App      *App
-		HTTP     *HTTP
-		GRPC     *GRPC
-		Rabbitmq *Rabbitmq
-		DB       *DB
-		JWT      *JWT
+		App            *App
+		HTTP           *HTTP
+		GRPC           *GRPC
+		Rabbitmq       *Rabbitmq
+		DB             *DB
+		JWT            *JWT
+		ProductService *ProductService
 	}
 
 	App struct {
@@ -38,6 +39,11 @@ type (
 		Port     string
 		User     string
 		Password string
+	}
+
+	ProductService struct {
+		Host string
+		Port string
 	}
 
 	DB struct {
@@ -86,6 +92,11 @@ func New() (*Container, error) {
 		Password: os.Getenv("RABBITMQ_PASSWORD"),
 	}
 
+	ProductService := &ProductService{
+		Host: os.Getenv("HTTP_HOST"),
+		Port: os.Getenv("HTTP_PORT_PRODUCT"),
+	}
+
 	DB := &DB{
 		Host:     os.Getenv("DB_HOST"),
 		Port:     os.Getenv("DB_PORT"),
@@ -100,11 +111,12 @@ func New() (*Container, error) {
 	}
 
 	return &Container{
-		App:      App,
-		HTTP:     HTTP,
-		GRPC:     GRPC,
-		Rabbitmq: Rabbitmq,
-		DB:       DB,
-		JWT:      JWT,
+		App:            App,
+		HTTP:           HTTP,
+		GRPC:           GRPC,
+		Rabbitmq:       Rabbitmq,
+		ProductService: ProductService,
+		DB:             DB,
+		JWT:            JWT,
 	}, nil
 }
