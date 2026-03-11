@@ -2,85 +2,73 @@ package main
 
 import (
 	"context"
-	"fmt"
-	"log"
+	"log/slog"
+	"os"
 
-	inventory "github.com/yehezkiel1086/go-grpc-inventory-microservices/services/common/genproto/inventory/protobuf"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/config"
+	grpcClient "github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/grpc/client"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/handler"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/storage/postgres"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/storage/postgres/repository"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/storage/rabbitmq"
-	rabbitmqRepo "github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/storage/rabbitmq/repository"
+	rabbitmqRepository "github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/storage/rabbitmq/repository"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/core/domain"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/core/service"
-	"google.golang.org/grpc"
 )
 
-func failOnError(err error, msg string) {
+func handleError(err error, msg string) {
 	if err != nil {
-		log.Panicf("%s: %s", msg, err)
+		slog.Error(msg, "error", err)
+		os.Exit(1)
 	}
 }
 
 func main() {
-	// load .env configs
 	conf, err := config.New()
-	failOnError(err, "failed to load .env configs")
-	fmt.Println(".env configs loaded successfully")
+	handleError(err, "failed to load configs")
+	slog.Info("configs loaded", "app", conf.App.Name, "env", conf.App.Env)
 
-	// init context
 	ctx := context.Background()
 
-	// init db connection
+	// postgres
 	db, err := postgres.New(ctx, conf.DB)
-	failOnError(err, "failed to init db connection")
-	fmt.Println("DB connection established successfully")
+	handleError(err, "failed to connect to postgres")
+	slog.Info("postgres connected", "db", conf.DB.Name)
 
-	// migrate dbs
-	err = db.Migrate(&domain.User{}, &domain.Product{}, &domain.Order{})
-	failOnError(err, "failed to migrate dbs")
-	fmt.Println("DB migrated successfully")
+	err = db.Migrate(&domain.Order{}, &domain.OrderItem{})
+	handleError(err, "failed to migrate order schema")
+	slog.Info("order schema migrated")
 
-	// init grpc connection
-	clientUri := fmt.Sprintf("%s:%s", conf.GRPC.Host, conf.GRPC.Port)
-	conn, err := grpc.Dial(clientUri, grpc.WithInsecure())
-	failOnError(err, "failed to init grpc connection")
-	fmt.Println("GRPC connection established successfully")
-
-	// init grpc clients
-	inventoryClient := inventory.NewInventoryServiceClient(conn)
-
-	// init rabbitmq
+	// rabbitmq
 	mq, err := rabbitmq.New(conf.Rabbitmq)
-	failOnError(err, "failed to init rabbitmq")
-	fmt.Println("rabbitmq initialized successfully")
-
-	defer mq.CloseConn()
+	handleError(err, "failed to connect to rabbitmq")
+	slog.Info("rabbitmq connected")
 	defer mq.CloseChan()
+	defer mq.CloseConn()
 
-	// dependency injections
-	notifRepo, err := rabbitmqRepo.NewNotificationRepository(mq)
-	failOnError(err, "failed to init notification repository")
+	notifRepo, err := rabbitmqRepository.NewNotificationRepository(mq)
+	handleError(err, "failed to declare notification queue")
+	slog.Info("notification queue declared")
 
-	productRepo := repository.NewProductRepository(db)
-	productSvc := service.NewProductService(productRepo, inventoryClient, notifRepo)
-	productHandler := handler.NewProductHandler(productSvc)
+	// grpc clients
+	productClient, err := grpcClient.NewProductClient(conf.ProductService)
+	handleError(err, "failed to connect to product-service")
+	slog.Info("product-service gRPC client connected")
+	defer productClient.Close()
 
+	paymentClient, err := grpcClient.NewPaymentClient(conf.PaymentService)
+	handleError(err, "failed to connect to payment-service")
+	slog.Info("payment-service gRPC client connected")
+	defer paymentClient.Close()
+
+	// dependency injection
 	orderRepo := repository.NewOrderRepository(db)
-
-	orderSvc := service.NewOrderService(orderRepo, inventoryClient, notifRepo)
+	orderSvc := service.NewOrderService(orderRepo, productClient, paymentClient, notifRepo)
 	orderHandler := handler.NewOrderHandler(orderSvc)
 
-	// init router
-	r := handler.NewRouter(
-		conf.HTTP,
-		productHandler,
-		orderHandler,
-	)
+	// router
+	r := handler.NewRouter(conf.HTTP, conf.JWT, orderHandler)
 
-	// start server
-	if err := r.Serve(conf.HTTP); err != nil {
-		log.Fatal(err)
-	}
+	err = r.Serve(conf.HTTP)
+	handleError(err, "failed to serve order-service")
 }

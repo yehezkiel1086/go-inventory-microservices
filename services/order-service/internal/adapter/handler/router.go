@@ -3,7 +3,6 @@ package handler
 import (
 	"github.com/gin-gonic/gin"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/adapter/config"
-	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/core/domain"
 )
 
 type Router struct {
@@ -12,35 +11,21 @@ type Router struct {
 
 func NewRouter(
 	conf *config.HTTP,
-	productHandler *ProductHandler,
+	jwtConf *config.JWT,
 	orderHandler *OrderHandler,
 ) *Router {
-	// init router
 	r := gin.New()
 
-	// group routes
-	pb := r.Group("/api/v1")
-	us := pb.Group("/", AuthMiddleware(), RoleMiddleware(domain.UserRole, domain.AdminRole))
-	ad := pb.Group("/", AuthMiddleware(), RoleMiddleware(domain.AdminRole))
+	api := r.Group("/api/v1", AuthMiddleware(jwtConf))
 
-	// public product routes
-	pb.GET("/products", productHandler.GetProducts)
-	pb.GET("/products/:id", productHandler.GetProductByID)
-
-	// admin product routes
-	ad.POST("/products", productHandler.CreateProduct)
-	ad.DELETE("/products/:id", productHandler.DeleteProduct)
-
-	// user order routes
-	us.POST("/orders", orderHandler.CreateOrder)
-	us.GET("/orders", orderHandler.GetUserOrders)
-	us.GET("/orders/:id", orderHandler.GetOrderByID)
-	us.PUT("/orders/payment/:id", orderHandler.UpdatePaymentStatus)
+	api.POST("/orders", orderHandler.CreateOrder)
+	api.GET("/orders", orderHandler.GetUserOrders)
+	api.GET("/orders/:id", orderHandler.GetOrder)
+	api.PUT("/orders/:id/cancel", orderHandler.CancelOrder)
 
 	return &Router{r}
 }
 
 func (r *Router) Serve(conf *config.HTTP) error {
-	uri := conf.Host + ":" + conf.Port
-	return r.r.Run(uri)
+	return r.r.Run(conf.Host + ":" + conf.Port)
 }

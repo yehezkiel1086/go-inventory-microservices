@@ -7,6 +7,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/core/domain"
 	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/core/port"
+	"github.com/yehezkiel1086/go-grpc-inventory-microservices/services/order-service/internal/core/service"
 )
 
 type OrderHandler struct {
@@ -14,120 +15,91 @@ type OrderHandler struct {
 }
 
 func NewOrderHandler(svc port.OrderService) *OrderHandler {
-	return &OrderHandler{
-		svc,
-	}
+	return &OrderHandler{svc}
 }
 
-type CreateOrderReq struct {
-	ProductID uint `json:"product_id" binding:"required"`
-	Qty       uint `json:"qty" binding:"required"`
-}
-
-func (oh *OrderHandler) CreateOrder(c *gin.Context) {
-	var req *CreateOrderReq
-
+func (h *OrderHandler) CreateOrder(c *gin.Context) {
+	var req domain.CreateOrderRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 		return
 	}
 
-	user, exists := c.Get("user")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
+	userID := mustUserID(c)
+	email := mustEmail(c)
 
-	claims, ok := user.(*domain.JWTClaims)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user claims"})
-		return
-	}
+	// inject email into ctx for notification
+	ctx := service.WithEmail(c.Request.Context(), email)
 
-	order, err := oh.svc.CreateOrder(c.Request.Context(), &domain.Order{
-		UserID:    claims.ID,
-		ProductID: req.ProductID,
-		Qty:       req.Qty,
-	})
+	res, err := h.svc.CreateOrder(ctx, userID, &req)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusCreated, order)
+	c.JSON(http.StatusCreated, res)
 }
 
-func (oh *OrderHandler) GetUserOrders(c *gin.Context) {
-	user, exists := c.Get("user")
-	if !exists {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "unauthorized"})
-		return
-	}
-
-	claims, ok := user.(*domain.JWTClaims)
-	if !ok {
-		c.JSON(http.StatusUnauthorized, gin.H{"error": "invalid user claims"})
-		return
-	}
-
-	orders, err := oh.svc.GetUserOrders(c.Request.Context(), claims.ID)
+func (h *OrderHandler) GetOrder(c *gin.Context) {
+	orderID, err := parseID(c)
 	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": err.Error(),
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
+		return
+	}
+
+	userID := mustUserID(c)
+
+	res, err := h.svc.GetOrder(c.Request.Context(), userID, orderID)
+	if err != nil {
+		c.JSON(http.StatusNotFound, gin.H{"error": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, res)
+}
+
+func (h *OrderHandler) GetUserOrders(c *gin.Context) {
+	userID := mustUserID(c)
+
+	orders, err := h.svc.GetUserOrders(c.Request.Context(), userID)
+	if err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
 	c.JSON(http.StatusOK, orders)
 }
 
-func (oh *OrderHandler) GetOrderByID(c *gin.Context) {
-	idStr := c.Param("id")
-
-	id, err := strconv.Atoi(idStr)
+func (h *OrderHandler) CancelOrder(c *gin.Context) {
+	orderID, err := parseID(c)
 	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": err.Error(),
-		})
+		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid order id"})
 		return
 	}
 
-	order, err := oh.svc.GetOrderByID(c.Request.Context(), uint(id))
-	if err != nil {
-		c.JSON(http.StatusNotFound, gin.H{
-			"error": err.Error(),
-		})
-		return
-	}
+	userID := mustUserID(c)
 
-	c.JSON(http.StatusOK, order)
-}
-
-func (oh *OrderHandler) UpdatePaymentStatus(c *gin.Context) {
-	idStr := c.Param("id")
-
-	id, err := strconv.Atoi(idStr)
-	if err != nil {
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": err.Error(),
-		})
-		return
-	}
-
-	var req struct {
-		Status domain.OrderStatus `json:"status" binding:"required"`
-	}
-
-	if err := c.ShouldBindJSON(&req); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
-		return
-	}
-
-	order, err := oh.svc.UpdatePaymentStatus(c.Request.Context(), uint(id), req.Status)
-	if err != nil {
+	if err := h.svc.CancelOrder(c.Request.Context(), userID, orderID); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	c.JSON(http.StatusOK, order)
+	c.JSON(http.StatusOK, gin.H{"message": "order cancelled successfully"})
+}
+
+func parseID(c *gin.Context) (uint, error) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	return uint(id), err
+}
+
+// mustUserID extracts userID from JWT claims set by AuthMiddleware
+func mustUserID(c *gin.Context) uint {
+	claims := mustClaims(c)
+	return claims.ID
+}
+
+// mustEmail extracts email from JWT claims set by AuthMiddleware
+func mustEmail(c *gin.Context) string {
+	claims := mustClaims(c)
+	return claims.Email
 }

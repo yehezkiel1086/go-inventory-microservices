@@ -1,0 +1,57 @@
+syntax = "proto3";
+
+package payment;
+option go_package = "github.com/yehezkiel1086/go-grpc-inventory-microservices/services/common/genproto/payment";
+
+service PaymentService {
+  rpc ProcessPayment(ProcessPaymentRequest) returns (ProcessPaymentResponse);
+  rpc GetPayment(GetPaymentRequest)         returns (PaymentResponse);
+  rpc RefundPayment(RefundPaymentRequest)   returns (RefundPaymentResponse);
+}
+
+enum PaymentMethod {
+  PAYMENT_METHOD_UNSPECIFIED = 0;
+  CREDIT_CARD                = 1;
+  DEBIT_CARD                 = 2;
+  BANK_TRANSFER              = 3;
+}
+
+enum PaymentStatus {
+  PAYMENT_STATUS_UNSPECIFIED = 0;
+  PENDING                    = 1;
+  SUCCESS                    = 2;
+  FAILED                     = 3;
+  REFUNDED                   = 4;
+}
+
+message ProcessPaymentRequest {
+  uint64        order_id       = 1;
+  double        amount         = 2;
+  PaymentMethod payment_method = 3;
+}
+
+message ProcessPaymentResponse {
+  uint64        payment_id = 1;
+  PaymentStatus status     = 2;
+}
+
+message GetPaymentRequest {
+  uint64 payment_id = 1;
+}
+
+message PaymentResponse {
+  uint64        payment_id     = 1;
+  uint64        order_id       = 2;
+  double        amount         = 3;
+  PaymentMethod payment_method = 4;
+  PaymentStatus status         = 5;
+  string        created_at     = 6;
+}
+
+message RefundPaymentRequest {
+  uint64 payment_id = 1;
+}
+
+message RefundPaymentResponse {
+  bool success = 1;
+}
